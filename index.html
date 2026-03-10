@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CENTIPEDE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
-
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
   body {
@@ -16,8 +16,8 @@
     align-items: center;
     justify-content: center;
     min-height: 100vh;
-    font-family: 'Press Start 2P', monospace;
-    color: #0f0;
+    font-family: 'Press Start 2P', 'Courier New', monospace;
+    color: #00ff00;
     overflow: hidden;
   }
 
@@ -34,25 +34,24 @@
     justify-content: space-between;
     width: 400px;
     font-size: 10px;
-    color: #0f0;
-    text-shadow: 0 0 8px #0f0;
+    color: #00ff00;
+    text-shadow: 0 0 8px #00ff00;
     padding: 4px 0;
   }
 
   #gameCanvas {
-    border: 2px solid #0f0;
-    box-shadow: 0 0 20px #0f04, 0 0 60px #0f02;
+    border: 2px solid #00ff00;
+    box-shadow: 0 0 20px rgba(0,255,0,0.25), 0 0 60px rgba(0,255,0,0.1);
     display: block;
-    image-rendering: pixelated;
     background: #000;
   }
 
   #footer {
     font-size: 8px;
-    color: #0a0;
+    color: #00aa00;
     text-align: center;
     line-height: 1.8;
-    text-shadow: 0 0 6px #0f0;
+    text-shadow: 0 0 6px #00ff00;
   }
 
   #overlay {
@@ -61,7 +60,7 @@
     left: 0;
     width: 400px;
     height: 500px;
-    background: rgba(0,0,0,0.85);
+    background: rgba(0,0,0,0.88);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -72,35 +71,39 @@
 
   #overlay h1 {
     font-size: 22px;
-    color: #0f0;
-    text-shadow: 0 0 15px #0f0, 0 0 30px #0f08;
+    color: #00ff00;
+    text-shadow: 0 0 15px #00ff00, 0 0 30px rgba(0,255,0,0.5);
     letter-spacing: 3px;
     animation: pulse 1.5s ease-in-out infinite;
   }
 
   #overlay .sub {
     font-size: 9px;
-    color: #0a0;
+    color: #00aa00;
     text-align: center;
-    line-height: 2.2;
+    line-height: 2.4;
   }
 
   #overlay .blink {
     font-size: 10px;
-    color: #ff0;
-    text-shadow: 0 0 10px #ff0;
+    color: #ffff00;
+    text-shadow: 0 0 10px #ffff00;
     animation: blink 0.8s step-end infinite;
   }
 
   #overlay .gameover {
     font-size: 18px;
-    color: #f00;
-    text-shadow: 0 0 15px #f00;
+    color: #ff0000;
+    text-shadow: 0 0 15px #ff0000;
     animation: pulse 1s ease-in-out infinite;
   }
 
-  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
-  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+  #overlay .scoreshow {
+    font-size: 11px;
+    color: #00ff00;
+    text-align: center;
+    line-height: 2.2;
+  }
 
   .scanlines {
     position: absolute;
@@ -112,12 +115,15 @@
       to bottom,
       transparent 0px,
       transparent 3px,
-      rgba(0,0,0,0.15) 3px,
-      rgba(0,0,0,0.15) 4px
+      rgba(0,0,0,0.12) 3px,
+      rgba(0,0,0,0.12) 4px
     );
     pointer-events: none;
     z-index: 5;
   }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.55} }
 </style>
 </head>
 <body>
@@ -135,9 +141,8 @@
   <div id="overlay">
     <h1>CENTIPEDE</h1>
     <div class="sub">
-      ARROW KEYS — MOVE<br>
-      SPACEBAR — FIRE<br>
-      W A S D — ALSO MOVE
+      ARROW KEYS / WASD &mdash; MOVE<br>
+      SPACEBAR &mdash; FIRE
     </div>
     <div class="blink">PRESS SPACE TO START</div>
   </div>
@@ -148,586 +153,535 @@
 </div>
 
 <script>
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
-const overlay = document.getElementById('overlay');
-const scoreDisplay = document.getElementById('scoreDisplay');
-const livesDisplay = document.getElementById('livesDisplay');
-const levelDisplay = document.getElementById('levelDisplay');
+(function() {
+  'use strict';
 
-const W = 400, H = 500;
-const CELL = 20;
-const COLS = W / CELL; // 20
-const ROWS = H / CELL; // 25
-const PLAYER_ZONE_ROWS = 5; // bottom 5 rows for player
+  var canvas = document.getElementById('gameCanvas');
+  var ctx = canvas.getContext('2d');
+  var overlay = document.getElementById('overlay');
+  var scoreDisplay = document.getElementById('scoreDisplay');
+  var livesDisplay = document.getElementById('livesDisplay');
+  var levelDisplay = document.getElementById('levelDisplay');
 
-// Colors
-const C = {
-  bg: '#000010',
-  mushroom: '#22aa22',
-  mushroomDamaged: '#aa6600',
-  mushroomBorder: '#005500',
-  centHead: '#ff4400',
-  centBody: '#ff9900',
-  centSegBorder: '#cc2200',
-  player: '#00ffff',
-  bullet: '#ffff00',
-  flea: '#ff00ff',
-  spider: '#ff6060',
-  explosion: '#ff8800',
-  starfield: '#ffffff',
-};
+  var W = 400, H = 500;
+  var CELL = 20;
+  var COLS = W / CELL;
+  var ROWS = H / CELL;
+  var PLAYER_ZONE = 5;
 
-let state = 'title'; // title, playing, dead, gameover
-let score = 0, lives = 3, level = 1;
-let frameCount = 0;
-let animFrame;
+  var state = 'title';
+  var score = 0, lives = 3, level = 1;
+  var frameCount = 0;
 
-// Stars
-const stars = Array.from({length:60}, () => ({
-  x: Math.random()*W, y: Math.random()*H,
-  b: Math.random()
-}));
-
-// Mushroom grid [row][col] = hp (0=empty, 1-4=damage level)
-let mushrooms = [];
-
-// Centipede segments
-let centipede = [];
-let centSpeed = 3; // frames per move
-let centTimer = 0;
-
-// Player
-let player = { x: W/2, y: H - CELL*1.5, speed: 3 };
-let playerVX = 0, playerVY = 0;
-
-// Bullets
-let bullets = [];
-let bulletCooldown = 0;
-
-// Flea
-let flea = null;
-let fleaTimer = 0;
-
-// Spider
-let spider = null;
-let spiderTimer = 0;
-let spiderDX = 1, spiderDY = 1;
-
-// Explosions
-let explosions = [];
-
-// Keys held
-const keys = {};
-document.addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (e.code === 'Space') {
-    e.preventDefault();
-    if (state === 'title') startGame();
-    else if (state === 'gameover') { state = 'title'; showTitleScreen(); }
-  }
-  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
-});
-document.addEventListener('keyup', e => { keys[e.code] = false; });
-
-function initMushrooms() {
-  mushrooms = Array.from({length: ROWS}, () => Array(COLS).fill(0));
-  // Place ~30 mushrooms in upper zone (rows 0 to ROWS-PLAYER_ZONE_ROWS-1)
-  let count = 25 + level * 2;
-  for (let i = 0; i < count; i++) {
-    let r = Math.floor(Math.random() * (ROWS - PLAYER_ZONE_ROWS - 1));
-    let c = Math.floor(Math.random() * COLS);
-    mushrooms[r][c] = 4;
-  }
-}
-
-function initCentipede(numSegs) {
-  centipede = [];
-  for (let i = 0; i < numSegs; i++) {
-    centipede.push({
-      row: 0,
-      col: COLS - 1 - i,
-      dir: 1, // 1=right, -1=left
-      descending: false,
-    });
-  }
-}
-
-function startGame() {
-  score = 0; lives = 3; level = 1;
-  overlay.style.display = 'none';
-  initLevel();
-  state = 'playing';
-}
-
-function initLevel() {
-  player.x = W / 2;
-  player.y = H - CELL * 2;
-  bullets = [];
-  explosions = [];
-  flea = null; fleaTimer = 0;
-  spider = null; spiderTimer = 0;
-  bulletCooldown = 0;
-  initMushrooms();
-  let segs = Math.min(12 + level - 1, 20);
-  initCentipede(segs);
-  centSpeed = Math.max(1, 4 - Math.floor(level / 3));
-  centTimer = 0;
-  updateHUD();
-}
-
-function updateHUD() {
-  scoreDisplay.textContent = score;
-  livesDisplay.textContent = lives;
-  levelDisplay.textContent = level;
-}
-
-function showTitleScreen() {
-  overlay.innerHTML = `
-    <h1>CENTIPEDE</h1>
-    <div class="sub">ARROW KEYS — MOVE<br>SPACEBAR — FIRE<br>W A S D — ALSO MOVE</div>
-    <div class="blink">PRESS SPACE TO START</div>`;
-  overlay.style.display = 'flex';
-}
-
-function showGameOver() {
-  overlay.innerHTML = `
-    <div class="gameover">GAME OVER</div>
-    <div class="sub">FINAL SCORE<br><br>${score}</div>
-    <div class="blink">PRESS SPACE TO CONTINUE</div>`;
-  overlay.style.display = 'flex';
-}
-
-function spawnExplosion(x, y, color) {
-  explosions.push({ x, y, color, life: 12, maxLife: 12 });
-}
-
-// ---- UPDATE ----
-function update() {
-  if (state !== 'playing') return;
-  frameCount++;
-
-  // Player movement
-  playerVX = 0; playerVY = 0;
-  if (keys['ArrowLeft']  || keys['KeyA']) playerVX = -player.speed;
-  if (keys['ArrowRight'] || keys['KeyD']) playerVX =  player.speed;
-  if (keys['ArrowUp']    || keys['KeyW']) playerVY = -player.speed;
-  if (keys['ArrowDown']  || keys['KeyS']) playerVY =  player.speed;
-
-  player.x += playerVX;
-  player.y += playerVY;
-
-  // Clamp player to bottom zone
-  const pzTop = H - PLAYER_ZONE_ROWS * CELL;
-  player.x = Math.max(CELL/2, Math.min(W - CELL/2, player.x));
-  player.y = Math.max(pzTop + CELL/2, Math.min(H - CELL/2, player.y));
-
-  // Shooting
-  if (bulletCooldown > 0) bulletCooldown--;
-  if ((keys['Space']) && bulletCooldown === 0) {
-    bullets.push({ x: player.x, y: player.y - CELL/2 });
-    bulletCooldown = 8;
+  // Background stars
+  var stars = [];
+  for (var si = 0; si < 60; si++) {
+    stars.push({ x: Math.random()*W, y: Math.random()*H, b: Math.random() });
   }
 
-  // Move bullets
-  bullets = bullets.filter(b => b.y > 0);
-  for (let b of bullets) b.y -= 8;
+  var mushrooms = [];
+  var centipede = [];
+  var centSpeed = 3;
+  var centTimer = 0;
+  var player = { x: W/2, y: H - CELL*2, speed: 3 };
+  var bullets = [];
+  var bulletCooldown = 0;
+  var flea = null;
+  var fleaTimer = 0;
+  var spider = null;
+  var spiderTimer = 0;
+  var explosions = [];
+  var keys = {};
 
-  // Bullet vs mushroom
-  for (let b of bullets) {
-    let col = Math.floor(b.x / CELL);
-    let row = Math.floor(b.y / CELL);
-    if (row >= 0 && row < ROWS && col >= 0 && col < COLS && mushrooms[row][col] > 0) {
-      mushrooms[row][col]--;
-      spawnExplosion(col*CELL+CELL/2, row*CELL+CELL/2, C.mushroom);
-      if (mushrooms[row][col] === 0) score += 1;
-      b.dead = true;
+  document.addEventListener('keydown', function(e) {
+    keys[e.code] = true;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (state === 'title') startGame();
+      else if (state === 'gameover') { state = 'title'; showTitleScreen(); }
+    }
+    if (e.code === 'ArrowUp' || e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      e.preventDefault();
+    }
+  });
+  document.addEventListener('keyup', function(e) { keys[e.code] = false; });
+
+  function initMushrooms() {
+    mushrooms = [];
+    var r, c;
+    for (r = 0; r < ROWS; r++) {
+      mushrooms[r] = [];
+      for (c = 0; c < COLS; c++) mushrooms[r][c] = 0;
+    }
+    var count = 25 + level * 2;
+    for (var i = 0; i < count; i++) {
+      r = Math.floor(Math.random() * (ROWS - PLAYER_ZONE - 1));
+      c = Math.floor(Math.random() * COLS);
+      mushrooms[r][c] = 4;
     }
   }
-  bullets = bullets.filter(b => !b.dead);
 
-  // Centipede movement
-  centTimer++;
-  if (centTimer >= centSpeed) {
-    centTimer = 0;
-    moveCentipede();
+  function initCentipede(numSegs) {
+    centipede = [];
+    for (var i = 0; i < numSegs; i++) {
+      centipede.push({
+        row: 0,
+        col: Math.max(0, COLS - 1 - i),
+        dir: 1,
+        descending: false
+      });
+    }
   }
 
-  // Bullet vs centipede
-  for (let b of bullets) {
-    for (let seg of centipede) {
-      let sx = seg.col * CELL + CELL/2;
-      let sy = seg.row * CELL + CELL/2;
-      if (Math.abs(b.x - sx) < CELL/2 && Math.abs(b.y - sy) < CELL/2) {
-        spawnExplosion(sx, sy, C.centHead);
-        mushrooms[seg.row][seg.col] = 4; // becomes mushroom
-        score += (seg === centipede[0]) ? 100 : 10;
-        let idx = centipede.indexOf(seg);
-        // Split: tail becomes new centipede head
-        centipede.splice(idx, 1);
+  function initLevel() {
+    player.x = W / 2;
+    player.y = H - CELL * 2;
+    bullets = [];
+    explosions = [];
+    flea = null; fleaTimer = 0;
+    spider = null; spiderTimer = 0;
+    bulletCooldown = 0;
+    initMushrooms();
+    var segs = Math.min(12 + (level - 1), 20);
+    initCentipede(segs);
+    centSpeed = Math.max(1, 4 - Math.floor(level / 3));
+    centTimer = 0;
+    updateHUD();
+  }
+
+  function startGame() {
+    score = 0; lives = 3; level = 1;
+    overlay.style.display = 'none';
+    initLevel();
+    state = 'playing';
+  }
+
+  function updateHUD() {
+    scoreDisplay.textContent = score;
+    livesDisplay.textContent = lives;
+    levelDisplay.textContent = level;
+  }
+
+  function showTitleScreen() {
+    overlay.innerHTML =
+      '<h1>CENTIPEDE</h1>' +
+      '<div class="sub">ARROW KEYS / WASD &mdash; MOVE<br>SPACEBAR &mdash; FIRE</div>' +
+      '<div class="blink">PRESS SPACE TO START</div>';
+    overlay.style.display = 'flex';
+  }
+
+  function showGameOver() {
+    overlay.innerHTML =
+      '<div class="gameover">GAME OVER</div>' +
+      '<div class="scoreshow">FINAL SCORE<br><br>' + score + '</div>' +
+      '<div class="blink">PRESS SPACE TO CONTINUE</div>';
+    overlay.style.display = 'flex';
+  }
+
+  function spawnExplosion(x, y, color) {
+    explosions.push({ x: x, y: y, color: color, life: 14, maxLife: 14 });
+  }
+
+  function update() {
+    if (state !== 'playing') return;
+    frameCount++;
+
+    // Player movement
+    var vx = 0, vy = 0;
+    if (keys['ArrowLeft']  || keys['KeyA']) vx = -player.speed;
+    if (keys['ArrowRight'] || keys['KeyD']) vx =  player.speed;
+    if (keys['ArrowUp']    || keys['KeyW']) vy = -player.speed;
+    if (keys['ArrowDown']  || keys['KeyS']) vy =  player.speed;
+    player.x += vx;
+    player.y += vy;
+    var pzTop = H - PLAYER_ZONE * CELL;
+    player.x = Math.max(CELL/2, Math.min(W - CELL/2, player.x));
+    player.y = Math.max(pzTop + CELL/2, Math.min(H - CELL/2, player.y));
+
+    // Shoot
+    if (bulletCooldown > 0) bulletCooldown--;
+    if (keys['Space'] && bulletCooldown === 0) {
+      bullets.push({ x: player.x, y: player.y - CELL/2, dead: false });
+      bulletCooldown = 8;
+    }
+
+    // Move bullets
+    var bi;
+    for (bi = bullets.length - 1; bi >= 0; bi--) {
+      bullets[bi].y -= 9;
+      if (bullets[bi].y < -10) bullets.splice(bi, 1);
+    }
+
+    // Bullets vs mushrooms
+    for (bi = 0; bi < bullets.length; bi++) {
+      var b = bullets[bi];
+      if (b.dead) continue;
+      var bc = Math.floor(b.x / CELL);
+      var br2 = Math.floor(b.y / CELL);
+      if (br2 >= 0 && br2 < ROWS && bc >= 0 && bc < COLS && mushrooms[br2][bc] > 0) {
+        mushrooms[br2][bc]--;
+        if (mushrooms[br2][bc] === 0) score += 1;
+        spawnExplosion(bc*CELL+CELL/2, br2*CELL+CELL/2, '#22aa22');
         b.dead = true;
-        updateHUD();
-        break;
       }
     }
-  }
-  bullets = bullets.filter(b => !b.dead);
+    bullets = bullets.filter(function(x) { return !x.dead; });
 
-  // Check centipede gone
-  if (centipede.length === 0) {
-    level++;
-    score += 1000;
-    updateHUD();
-    initLevel();
-    return;
-  }
+    // Centipede tick
+    centTimer++;
+    if (centTimer >= centSpeed) {
+      centTimer = 0;
+      moveCentipede();
+    }
 
-  // Centipede vs player
-  for (let seg of centipede) {
-    let sx = seg.col * CELL + CELL/2;
-    let sy = seg.row * CELL + CELL/2;
-    if (Math.abs(player.x - sx) < CELL*0.8 && Math.abs(player.y - sy) < CELL*0.8) {
-      playerDies();
+    // Bullets vs centipede
+    var hitDone = false;
+    for (bi = 0; bi < bullets.length && !hitDone; bi++) {
+      var b = bullets[bi];
+      if (b.dead) continue;
+      for (var ci = 0; ci < centipede.length && !hitDone; ci++) {
+        var seg = centipede[ci];
+        var sx = seg.col * CELL + CELL/2;
+        var sy = seg.row * CELL + CELL/2;
+        if (Math.abs(b.x - sx) < CELL*0.6 && Math.abs(b.y - sy) < CELL*0.6) {
+          spawnExplosion(sx, sy, '#ff4400');
+          mushrooms[seg.row][seg.col] = 4;
+          score += (ci === 0) ? 100 : 10;
+          centipede.splice(ci, 1);
+          b.dead = true;
+          updateHUD();
+          hitDone = true;
+        }
+      }
+    }
+    bullets = bullets.filter(function(x) { return !x.dead; });
+
+    // Level cleared
+    if (centipede.length === 0) {
+      level++; score += 1000;
+      updateHUD();
+      initLevel();
       return;
     }
-  }
 
-  // Flea
-  fleaTimer++;
-  if (!flea && fleaTimer > 180 + Math.random()*120) {
-    flea = { x: Math.floor(Math.random()*COLS)*CELL+CELL/2, y: -CELL/2, speed: 4+level*0.5 };
-    fleaTimer = 0;
-  }
-  if (flea) {
-    flea.y += flea.speed;
-    // Drop mushrooms
-    if (Math.random() < 0.08) {
-      let col = Math.floor(flea.x / CELL);
-      let row = Math.floor(flea.y / CELL);
-      if (row >= 0 && row < ROWS && col >= 0 && col < COLS) mushrooms[row][col] = 4;
-    }
-    // Bullet vs flea
-    for (let b of bullets) {
-      if (Math.abs(b.x - flea.x) < CELL/2 && Math.abs(b.y - flea.y) < CELL/2) {
-        spawnExplosion(flea.x, flea.y, C.flea);
-        score += 200; updateHUD();
-        flea = null; b.dead = true; break;
+    // Centipede vs player
+    for (var ci2 = 0; ci2 < centipede.length; ci2++) {
+      var seg2 = centipede[ci2];
+      var sx2 = seg2.col * CELL + CELL/2;
+      var sy2 = seg2.row * CELL + CELL/2;
+      if (Math.abs(player.x - sx2) < CELL*0.75 && Math.abs(player.y - sy2) < CELL*0.75) {
+        playerDies(); return;
       }
     }
-    bullets = bullets.filter(b => !b.dead);
-    if (flea && flea.y > H + CELL) flea = null;
-    // Flea vs player
-    if (flea && Math.abs(player.x - flea.x) < CELL*0.8 && Math.abs(player.y - flea.y) < CELL*0.8) {
-      playerDies(); return;
-    }
-  }
 
-  // Spider
-  spiderTimer++;
-  if (!spider && spiderTimer > 240 + Math.random()*180) {
-    let side = Math.random() < 0.5 ? -1 : 1;
-    spider = {
-      x: side < 0 ? -CELL/2 : W+CELL/2,
-      y: H - PLAYER_ZONE_ROWS*CELL + Math.random()*(PLAYER_ZONE_ROWS-1)*CELL + CELL/2,
-      dx: side, dy: 0,
-      timer: 0,
-    };
-    spiderTimer = 0;
-  }
-  if (spider) {
-    spider.timer++;
-    if (spider.timer % 20 === 0) {
-      spider.dy = (Math.random()-0.5)*2;
+    // Flea
+    fleaTimer++;
+    if (!flea && fleaTimer > 180 + Math.random()*120) {
+      flea = { x: Math.floor(Math.random()*COLS)*CELL+CELL/2, y: -CELL/2, speed: 4+level*0.4 };
+      fleaTimer = 0;
     }
-    spider.x += spider.dx * 2.5;
-    spider.y += spider.dy * 1.5;
-    spider.y = Math.max(H - PLAYER_ZONE_ROWS*CELL, Math.min(H - CELL/2, spider.y));
-    // Eat mushrooms
-    let col = Math.floor(spider.x / CELL);
-    let row = Math.floor(spider.y / CELL);
-    if (row >= 0 && row < ROWS && col >= 0 && col < COLS) mushrooms[row][col] = 0;
-    // Bullet vs spider
-    for (let b of bullets) {
-      if (Math.abs(b.x - spider.x) < CELL*0.7 && Math.abs(b.y - spider.y) < CELL*0.7) {
-        let pts = spider.x < W*0.33 || spider.x > W*0.66 ? 300 : (spider.x < W*0.5 ? 600 : 900);
-        spawnExplosion(spider.x, spider.y, C.spider);
-        score += pts; updateHUD();
-        spider = null; b.dead = true; break;
+    if (flea) {
+      flea.y += flea.speed;
+      if (Math.random() < 0.07) {
+        var fc = Math.floor(flea.x / CELL);
+        var fr = Math.floor(flea.y / CELL);
+        if (fr >= 0 && fr < ROWS && fc >= 0 && fc < COLS) mushrooms[fr][fc] = 4;
       }
-    }
-    bullets = bullets.filter(b => !b.dead);
-    if (spider && (spider.x < -CELL*2 || spider.x > W+CELL*2)) spider = null;
-    // Spider vs player
-    if (spider && Math.abs(player.x - spider.x) < CELL*0.9 && Math.abs(player.y - spider.y) < CELL*0.9) {
-      playerDies(); return;
-    }
-  }
-
-  // Explosions
-  explosions = explosions.filter(e => e.life > 0);
-  for (let e of explosions) e.life--;
-}
-
-function moveCentipede() {
-  // Move from tail to head to avoid overlap
-  for (let i = centipede.length - 1; i >= 0; i--) {
-    let seg = centipede[i];
-    if (seg.descending) {
-      seg.row++;
-      seg.descending = false;
-      // Flip direction
-      seg.dir *= -1;
-    } else {
-      let nextCol = seg.col + seg.dir;
-      // Hit wall or mushroom?
-      let blocked = nextCol < 0 || nextCol >= COLS || mushrooms[seg.row][nextCol] > 0;
-      if (blocked) {
-        seg.descending = true;
-        // If at bottom, reverse row to player zone top
-        if (seg.row >= ROWS - 1) {
-          seg.row = 0;
-          seg.dir *= -1;
-          seg.descending = false;
+      for (bi = 0; bi < bullets.length; bi++) {
+        var b2 = bullets[bi];
+        if (b2.dead) continue;
+        if (Math.abs(b2.x - flea.x) < CELL*0.6 && Math.abs(b2.y - flea.y) < CELL*0.6) {
+          spawnExplosion(flea.x, flea.y, '#ff00ff');
+          score += 200; updateHUD();
+          flea = null; b2.dead = true; break;
         }
+      }
+      bullets = bullets.filter(function(x) { return !x.dead; });
+      if (flea && flea.y > H + CELL) flea = null;
+      if (flea && Math.abs(player.x-flea.x) < CELL*0.8 && Math.abs(player.y-flea.y) < CELL*0.8) {
+        playerDies(); return;
+      }
+    }
+
+    // Spider
+    spiderTimer++;
+    if (!spider && spiderTimer > 250 + Math.random()*200) {
+      var side = (Math.random() < 0.5) ? -1 : 1;
+      spider = {
+        x: side < 0 ? -CELL : W+CELL,
+        y: H - PLAYER_ZONE*CELL + Math.random()*(PLAYER_ZONE-1)*CELL + CELL/2,
+        dx: side, dy: 0, wtimer: 0
+      };
+      spiderTimer = 0;
+    }
+    if (spider) {
+      spider.wtimer++;
+      if (spider.wtimer % 18 === 0) spider.dy = (Math.random()-0.5)*3;
+      spider.x += spider.dx * 2.5;
+      spider.y += spider.dy * 1.2;
+      spider.y = Math.max(H - PLAYER_ZONE*CELL + CELL/2, Math.min(H - CELL/2, spider.y));
+      var sc = Math.floor(spider.x/CELL), sr = Math.floor(spider.y/CELL);
+      if (sr >= 0 && sr < ROWS && sc >= 0 && sc < COLS) mushrooms[sr][sc] = 0;
+      for (bi = 0; bi < bullets.length; bi++) {
+        var b3 = bullets[bi];
+        if (b3.dead) continue;
+        if (Math.abs(b3.x-spider.x) < CELL*0.75 && Math.abs(b3.y-spider.y) < CELL*0.75) {
+          var pts = (spider.x < W*0.33 || spider.x > W*0.67) ? 300 : (spider.x < W*0.5 ? 600 : 900);
+          spawnExplosion(spider.x, spider.y, '#ff6060');
+          score += pts; updateHUD();
+          spider = null; b3.dead = true; break;
+        }
+      }
+      bullets = bullets.filter(function(x) { return !x.dead; });
+      if (spider && (spider.x < -CELL*3 || spider.x > W+CELL*3)) spider = null;
+      if (spider && Math.abs(player.x-spider.x) < CELL*0.85 && Math.abs(player.y-spider.y) < CELL*0.85) {
+        playerDies(); return;
+      }
+    }
+
+    // Tick explosions
+    for (var ei = explosions.length - 1; ei >= 0; ei--) {
+      explosions[ei].life--;
+      if (explosions[ei].life <= 0) explosions.splice(ei, 1);
+    }
+  }
+
+  function moveCentipede() {
+    for (var i = centipede.length - 1; i >= 0; i--) {
+      var seg = centipede[i];
+      if (seg.descending) {
+        seg.row++;
+        seg.descending = false;
+        seg.dir *= -1;
+        if (seg.row >= ROWS) seg.row = 0;
       } else {
-        seg.col = nextCol;
-      }
-    }
-  }
-}
-
-function playerDies() {
-  spawnExplosion(player.x, player.y, C.player);
-  lives--;
-  updateHUD();
-  if (lives <= 0) {
-    state = 'gameover';
-    setTimeout(() => { showGameOver(); }, 800);
-  } else {
-    state = 'dead';
-    setTimeout(() => {
-      player.x = W/2; player.y = H - CELL*2;
-      bullets = []; flea = null; spider = null;
-      state = 'playing';
-    }, 1000);
-  }
-}
-
-// ---- DRAW ----
-function draw() {
-  // Background
-  ctx.fillStyle = '#000010';
-  ctx.fillRect(0, 0, W, H);
-
-  // Stars
-  for (let s of stars) {
-    let twinkle = 0.4 + 0.6 * Math.abs(Math.sin(frameCount * 0.02 + s.b * 10));
-    ctx.globalAlpha = twinkle * 0.5;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(s.x, s.y, 1, 1);
-  }
-  ctx.globalAlpha = 1;
-
-  // Player zone separator
-  ctx.strokeStyle = '#003300';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, H - PLAYER_ZONE_ROWS * CELL);
-  ctx.lineTo(W, H - PLAYER_ZONE_ROWS * CELL);
-  ctx.stroke();
-
-  // Mushrooms
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      let hp = mushrooms[r][c];
-      if (hp <= 0) continue;
-      let x = c * CELL, y = r * CELL;
-      let col = hp >= 3 ? C.mushroom : hp === 2 ? '#aa8800' : C.mushroomDamaged;
-      // Draw mushroom shape
-      ctx.fillStyle = col;
-      // Cap
-      ctx.beginPath();
-      ctx.arc(x + CELL/2, y + CELL/2, CELL/2 - 2, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      // Stem
-      ctx.fillRect(x + CELL/2 - 4, y + CELL/2, 8, CELL/2 - 2);
-      // Border
-      ctx.strokeStyle = C.mushroomBorder;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(x + CELL/2, y + CELL/2, CELL/2 - 2, Math.PI, 0);
-      ctx.closePath();
-      ctx.stroke();
-      // Damage cracks
-      if (hp < 4) {
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(x+6, y+5); ctx.lineTo(x+10, y+9);
-        ctx.stroke();
-      }
-      if (hp < 3) {
-        ctx.beginPath();
-        ctx.moveTo(x+12, y+5); ctx.lineTo(x+9, y+10);
-        ctx.stroke();
+        var nextCol = seg.col + seg.dir;
+        var blocked = (nextCol < 0 || nextCol >= COLS ||
+          (mushrooms[seg.row] && mushrooms[seg.row][nextCol] > 0));
+        if (blocked) {
+          seg.descending = true;
+          if (seg.row >= ROWS - 1) {
+            seg.row = 0; seg.dir *= -1; seg.descending = false;
+          }
+        } else {
+          seg.col = nextCol;
+        }
       }
     }
   }
 
-  // Centipede
-  for (let i = centipede.length - 1; i >= 0; i--) {
-    let seg = centipede[i];
-    let x = seg.col * CELL + CELL/2;
-    let y = seg.row * CELL + CELL/2;
-    let isHead = i === 0;
-    let r = CELL/2 - 1;
-
-    // Body segment
-    ctx.fillStyle = isHead ? C.centHead : C.centBody;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI*2);
-    ctx.fill();
-    ctx.strokeStyle = C.centSegBorder;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Pattern on body
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath();
-    ctx.arc(x, y, r*0.5, 0, Math.PI*2);
-    ctx.fill();
-
-    if (isHead) {
-      // Eyes
-      ctx.fillStyle = '#fff';
-      let eyeOff = seg.dir * 3;
-      ctx.beginPath(); ctx.arc(x + eyeOff, y - 3, 2, 0, Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.arc(x + eyeOff, y + 3, 2, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#f00';
-      ctx.beginPath(); ctx.arc(x + eyeOff + 0.5, y - 3, 1, 0, Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.arc(x + eyeOff + 0.5, y + 3, 1, 0, Math.PI*2); ctx.fill();
-    }
-
-    // Connect segments
-    if (i < centipede.length - 1) {
-      let next = centipede[i+1];
-      let nx = next.col * CELL + CELL/2;
-      let ny = next.row * CELL + CELL/2;
-      ctx.strokeStyle = C.centBody;
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+  function playerDies() {
+    spawnExplosion(player.x, player.y, '#00ffff');
+    lives--;
+    updateHUD();
+    if (lives <= 0) {
+      state = 'gameover';
+      setTimeout(showGameOver, 900);
+    } else {
+      state = 'dead';
+      setTimeout(function() {
+        player.x = W/2; player.y = H - CELL*2;
+        bullets = []; flea = null; spider = null;
+        state = 'playing';
+      }, 1000);
     }
   }
 
-  // Flea
-  if (flea) {
-    let pulse = Math.sin(frameCount * 0.3) * 0.3 + 0.7;
-    ctx.fillStyle = C.flea;
-    ctx.globalAlpha = pulse;
-    ctx.beginPath();
-    ctx.arc(flea.x, flea.y, CELL/2 - 2, 0, Math.PI*2);
-    ctx.fill();
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#00000f';
+    ctx.fillRect(0, 0, W, H);
+
+    // Stars
+    for (var si = 0; si < stars.length; si++) {
+      var s = stars[si];
+      var tw = 0.3 + 0.5 * Math.abs(Math.sin(frameCount * 0.025 + s.b * 9));
+      ctx.globalAlpha = tw;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(s.x, s.y, 1.5, 1.5);
+    }
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = '#ff88ff';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    // Antennae
-    ctx.strokeStyle = C.flea;
+
+    // Zone divider
+    ctx.strokeStyle = '#003300';
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(flea.x-3, flea.y-6); ctx.lineTo(flea.x-6, flea.y-12); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(flea.x+3, flea.y-6); ctx.lineTo(flea.x+6, flea.y-12); ctx.stroke();
-  }
+    ctx.beginPath();
+    ctx.moveTo(0, H - PLAYER_ZONE * CELL);
+    ctx.lineTo(W, H - PLAYER_ZONE * CELL);
+    ctx.stroke();
 
-  // Spider
-  if (spider) {
-    let x = spider.x, y = spider.y;
-    ctx.fillStyle = C.spider;
-    ctx.beginPath(); ctx.arc(x, y, CELL/2 - 2, 0, Math.PI*2); ctx.fill();
-    ctx.strokeStyle = '#ff2222'; ctx.lineWidth = 1.5; ctx.stroke();
-    // Legs
-    ctx.strokeStyle = C.spider; ctx.lineWidth = 1;
-    let angles = [-0.6, -0.3, 0.3, 0.6];
-    for (let a of angles) {
-      ctx.beginPath(); ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(a + Math.PI/2)*12, y + Math.sin(a + Math.PI/2)*8); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(a - Math.PI/2)*12, y + Math.sin(a - Math.PI/2)*8); ctx.stroke();
+    // Mushrooms
+    var r, c;
+    for (r = 0; r < ROWS; r++) {
+      for (c = 0; c < COLS; c++) {
+        var hp = mushrooms[r][c];
+        if (hp <= 0) continue;
+        var mx = c * CELL, my = r * CELL;
+        var mcx = mx + CELL/2, mcy = my + CELL/2;
+        if (hp >= 4)      ctx.fillStyle = '#22bb22';
+        else if (hp === 3) ctx.fillStyle = '#44aa00';
+        else if (hp === 2) ctx.fillStyle = '#aa8800';
+        else               ctx.fillStyle = '#aa4400';
+        ctx.beginPath();
+        ctx.arc(mcx, mcy, CELL/2 - 2, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(mcx - 4, mcy, 8, CELL/2 - 2);
+        ctx.strokeStyle = '#004400';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(mcx, mcy, CELL/2 - 2, Math.PI, 0);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.strokeRect(mcx - 4, mcy, 8, CELL/2 - 2);
+        if (hp < 4) {
+          ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(mx+5, my+4); ctx.lineTo(mx+9, my+8); ctx.stroke();
+        }
+        if (hp < 3) {
+          ctx.beginPath(); ctx.moveTo(mx+13, my+4); ctx.lineTo(mx+10, my+9); ctx.stroke();
+        }
+      }
     }
-  }
 
-  // Bullets
-  for (let b of bullets) {
-    ctx.fillStyle = C.bullet;
-    ctx.shadowColor = C.bullet;
-    ctx.shadowBlur = 6;
-    ctx.fillRect(b.x - 2, b.y - 5, 4, 10);
+    // Centipede
+    var ci;
+    for (ci = centipede.length - 1; ci >= 0; ci--) {
+      var seg = centipede[ci];
+      var sx = seg.col * CELL + CELL/2;
+      var sy = seg.row * CELL + CELL/2;
+      var isHead = (ci === 0);
+      var rad = CELL/2 - 1;
+      // Connector
+      if (ci < centipede.length - 1) {
+        var ns = centipede[ci+1];
+        ctx.strokeStyle = '#cc7700'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(sx, sy);
+        ctx.lineTo(ns.col*CELL+CELL/2, ns.row*CELL+CELL/2); ctx.stroke();
+      }
+      ctx.fillStyle = isHead ? '#ff4400' : '#ff9900';
+      ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = isHead ? '#cc1100' : '#cc6600'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.beginPath(); ctx.arc(sx, sy, rad*0.45, 0, Math.PI*2); ctx.fill();
+      if (isHead) {
+        var eo = seg.dir * 3;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(sx+eo, sy-3, 2.5, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx+eo, sy+3, 2.5, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#cc0000';
+        ctx.beginPath(); ctx.arc(sx+eo+0.5, sy-3, 1.2, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx+eo+0.5, sy+3, 1.2, 0, Math.PI*2); ctx.fill();
+      }
+    }
+
+    // Flea
+    if (flea) {
+      var pulse = 0.7 + 0.3 * Math.sin(frameCount * 0.35);
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = '#ff00ff';
+      ctx.beginPath(); ctx.arc(flea.x, flea.y, CELL/2-2, 0, Math.PI*2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ff88ff'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.strokeStyle = '#ff44ff'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(flea.x-2, flea.y-6); ctx.lineTo(flea.x-5, flea.y-12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(flea.x+2, flea.y-6); ctx.lineTo(flea.x+5, flea.y-12); ctx.stroke();
+    }
+
+    // Spider
+    if (spider) {
+      var spx = spider.x, spy = spider.y;
+      ctx.fillStyle = '#ff5555';
+      ctx.beginPath(); ctx.arc(spx, spy, CELL/2-1, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#cc2222'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.strokeStyle = '#ff4444'; ctx.lineWidth = 1;
+      var la2 = [-0.55, -0.25, 0.25, 0.55];
+      for (var li = 0; li < la2.length; li++) {
+        var la = la2[li];
+        ctx.beginPath(); ctx.moveTo(spx, spy);
+        ctx.lineTo(spx+Math.cos(la+Math.PI*0.5)*13, spy+Math.sin(la+Math.PI*0.5)*8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(spx, spy);
+        ctx.lineTo(spx+Math.cos(la-Math.PI*0.5)*13, spy+Math.sin(la-Math.PI*0.5)*8); ctx.stroke();
+      }
+      ctx.fillStyle = '#ffff00';
+      ctx.beginPath(); ctx.arc(spx-3, spy-2, 1.5, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(spx+3, spy-2, 1.5, 0, Math.PI*2); ctx.fill();
+    }
+
+    // Bullets
+    ctx.shadowColor = '#ffff00';
+    ctx.shadowBlur = 5;
+    ctx.fillStyle = '#ffff00';
+    for (var bi = 0; bi < bullets.length; bi++) {
+      var b = bullets[bi];
+      ctx.fillRect(b.x - 2, b.y - 6, 4, 12);
+    }
     ctx.shadowBlur = 0;
-  }
 
-  // Player (if alive)
-  if (state === 'playing' || state === 'dead') {
-    let px = player.x, py = player.y;
-    let glow = state === 'dead' ? 0 : (Math.sin(frameCount * 0.1) * 3 + 8);
-    ctx.shadowColor = C.player;
-    ctx.shadowBlur = glow;
-    ctx.fillStyle = state === 'dead' ? '#006666' : C.player;
-    // Ship body
-    ctx.beginPath();
-    ctx.moveTo(px, py - CELL/2 + 2);
-    ctx.lineTo(px + CELL/2 - 3, py + CELL/2 - 3);
-    ctx.lineTo(px - CELL/2 + 3, py + CELL/2 - 3);
-    ctx.closePath();
-    ctx.fill();
-    // Cockpit
-    ctx.fillStyle = '#00ffff88';
-    ctx.beginPath();
-    ctx.arc(px, py - 2, 3, 0, Math.PI*2);
-    ctx.fill();
-    // Engine glow
-    if (state === 'playing') {
-      ctx.fillStyle = `hsl(${(frameCount*8)%360},100%,60%)`;
+    // Player
+    if (state === 'playing' || state === 'dead') {
+      var px = player.x, py = player.y;
+      var isDead = (state === 'dead');
+      ctx.shadowColor = isDead ? '#006666' : '#00ffff';
+      ctx.shadowBlur = isDead ? 2 : (6 + 4 * Math.sin(frameCount * 0.12));
+      ctx.fillStyle = isDead ? '#006666' : '#00ffff';
       ctx.beginPath();
-      ctx.arc(px, py + CELL/2 - 2, 3, 0, Math.PI*2);
+      ctx.moveTo(px, py - CELL/2 + 1);
+      ctx.lineTo(px + CELL/2 - 3, py + CELL/2 - 3);
+      ctx.lineTo(px - CELL/2 + 3, py + CELL/2 - 3);
+      ctx.closePath();
       ctx.fill();
+      // Cockpit
+      ctx.fillStyle = 'rgba(0,220,220,0.6)';
+      ctx.beginPath(); ctx.arc(px, py-2, 3.5, 0, Math.PI*2); ctx.fill();
+      // Thruster
+      if (!isDead) {
+        var hue = (frameCount * 7) % 360;
+        ctx.fillStyle = 'hsl(' + hue + ',100%,65%)';
+        ctx.shadowColor = 'hsl(' + hue + ',100%,65%)';
+        ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.arc(px, py+CELL/2-3, 3, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.shadowBlur = 0;
     }
-    ctx.shadowBlur = 0;
+
+    // Explosions
+    for (var ei = 0; ei < explosions.length; ei++) {
+      var ex = explosions[ei];
+      var t = 1 - ex.life / ex.maxLife;
+      var er = (CELL * 0.6) * (1 + t * 2);
+      ctx.globalAlpha = ex.life / ex.maxLife;
+      try {
+        var grd = ctx.createRadialGradient(ex.x, ex.y, 0, ex.x, ex.y, er);
+        grd.addColorStop(0, '#ffffff');
+        grd.addColorStop(0.35, ex.color);
+        grd.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.arc(ex.x, ex.y, er, 0, Math.PI*2); ctx.fill();
+      } catch(e) {}
+      ctx.globalAlpha = 1;
+    }
+
+    // Vignette
+    try {
+      var vgrd = ctx.createRadialGradient(W/2, H/2, W*0.3, W/2, H/2, W*0.75);
+      vgrd.addColorStop(0, 'rgba(0,0,0,0)');
+      vgrd.addColorStop(1, 'rgba(0,0,0,0.35)');
+      ctx.fillStyle = vgrd;
+      ctx.fillRect(0, 0, W, H);
+    } catch(e) {}
   }
 
-  // Explosions
-  for (let e of explosions) {
-    let t = 1 - e.life / e.maxLife;
-    let r = (CELL/2) * (1 + t * 1.5);
-    ctx.globalAlpha = e.life / e.maxLife;
-    let grd = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r);
-    grd.addColorStop(0, '#ffffff');
-    grd.addColorStop(0.4, e.color);
-    grd.addColorStop(1, 'transparent');
-    ctx.fillStyle = grd;
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, r, 0, Math.PI*2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+  function gameLoop() {
+    try { update(); draw(); } catch(e) { console.warn('Loop error:', e); }
+    requestAnimationFrame(gameLoop);
   }
 
-  // Screen edge glow
-  let edge = ctx.createLinearGradient(0,0,0,H);
-  edge.addColorStop(0,   'rgba(0,255,0,0.04)');
-  edge.addColorStop(0.5, 'transparent');
-  edge.addColorStop(1,   'rgba(0,255,0,0.04)');
-  ctx.fillStyle = edge;
-  ctx.fillRect(0, 0, W, H);
-}
+  showTitleScreen();
+  gameLoop();
 
-function gameLoop() {
-  update();
-  draw();
-  animFrame = requestAnimationFrame(gameLoop);
-}
-
-// Init
-showTitleScreen();
-gameLoop();
+})();
 </script>
 </body>
 </html>
